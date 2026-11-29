@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "XyMcLauncher (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "XyMcLauncher (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
