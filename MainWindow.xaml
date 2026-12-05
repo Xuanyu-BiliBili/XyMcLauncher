@@ -8,10 +8,48 @@
                 <NavigationViewItem Content="首页" Icon="Home" Tag="home" />
                 <NavigationViewItem Content="下载" Icon="Download" Tag="download" />
                 <NavigationViewItem Content="设置" Icon="Setting" Tag="settings" />
+                <NavigationViewItem Content="日志" Icon="Document" Tag="logs" />
+                <NavigationViewItem Content="账户" Icon="Contact" Tag="account" />
             </NavigationView.MenuItems>
             <Grid>
                 <Grid x:Name="HomePage">
-                    <Button Content="启动游戏" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="24" Padding="28,12" Style="{StaticResource AccentButtonStyle}" IsEnabled="False" ToolTipService.ToolTip="游戏启动功能正在开发中" />
+                    <ScrollViewer Margin="32,28,32,90" VerticalScrollBarVisibility="Auto">
+                        <StackPanel MaxWidth="800" HorizontalAlignment="Stretch" Spacing="18">
+                            <TextBlock Text="欢迎回来" Style="{StaticResource TitleTextBlockStyle}" />
+                            <TextBlock Text="当前账户" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock x:Name="HomeAccount" Text="未登录" VerticalAlignment="Center" />
+                                <Button Content="管理账户" Click="GoToAccount_Click" />
+                            </StackPanel>
+                            <ComboBox x:Name="HomeVersion" Header="当前版本" HorizontalAlignment="Stretch" SelectionChanged="HomeVersion_SelectionChanged" />
+                            <TextBlock x:Name="HomeVersionStatus" Text="尚未安装游戏" Opacity="0.7" />
+                            <Button Content="前往下载" HorizontalAlignment="Left" Click="GoToDownload_Click" />
+                            <TextBlock Text="最近活动" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <TextBlock x:Name="HomeActivity" Text="暂无活动" TextWrapping="Wrap" />
+                            <TextBlock Text="上次打开的地图" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <TextBlock x:Name="HomeWorld" Text="暂无记录" TextWrapping="Wrap" />
+                            <TextBlock Text="上次打开的服务器" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <TextBlock x:Name="HomeServer" Text="暂无记录" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Button x:Name="LaunchButton" Content="启动游戏" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="24" Padding="28,12" Style="{StaticResource AccentButtonStyle}" Click="LaunchGame_Click" />
+                </Grid>
+                <Grid x:Name="AccountPage" Visibility="Collapsed" Padding="32">
+                    <StackPanel Spacing="16" MaxWidth="700" HorizontalAlignment="Stretch">
+                        <TextBlock Text="微软账户" Style="{StaticResource TitleTextBlockStyle}" />
+                        <TextBlock x:Name="AccountStatus" Text="未登录" TextWrapping="Wrap" />
+                        <TextBlock x:Name="AccountCode" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Button x:Name="LoginButton" Content="登录微软账户" Click="Login_Click" Style="{StaticResource AccentButtonStyle}" />
+                            <Button x:Name="CancelLoginButton" Content="取消登录" Click="CancelLogin_Click" IsEnabled="False" />
+                            <Button Content="退出登录" Click="Logout_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+                <Grid x:Name="LogsPage" Visibility="Collapsed" Padding="32">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <TextBlock x:Name="GameStatus" Text="尚未启动游戏" TextWrapping="Wrap" Margin="0,0,0,16" />
+                    <TextBox x:Name="GameLog" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto" />
                 </Grid>
                 <Grid x:Name="DownloadPage" Visibility="Collapsed" Padding="32,28,32,24" MaxWidth="900" HorizontalAlignment="Stretch">
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
@@ -40,7 +78,7 @@
                                                     <Rectangle Fill="#A16B3A" Width="5" Height="5" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="7,0,0,7" />
                                                     <Rectangle Fill="#684121" Width="5" Height="5" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,12" />
                                                 </Grid>
-                                                <TextBlock Grid.Column="1" Text="{Binding}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Display}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                                 <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" VerticalAlignment="Center" Opacity="0.6" />
                                             </Grid>
                                         </DataTemplate>
@@ -51,9 +89,12 @@
                     <StackPanel Spacing="20" MaxWidth="900" HorizontalAlignment="Stretch">
                         <Button Content="返回版本列表" Click="BackToVersions_Click" />
                         <TextBlock x:Name="VersionDetailTitle" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
-                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="24">
-                            <TextBlock Text="版本下载功能开发中" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        </Border>
+                        <TextBlock x:Name="VersionDetailInfo" TextWrapping="Wrap" />
+                        <TextBlock x:Name="InstallLocation" TextWrapping="Wrap" Opacity="0.7" />
+                        <Button x:Name="InstallButton" Content="安装此版本" Click="InstallVersion_Click" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
+                        <Button x:Name="CancelInstallButton" Content="取消下载" Click="CancelInstall_Click" IsEnabled="False" HorizontalAlignment="Left" />
+                        <ProgressBar x:Name="InstallProgressBar" Minimum="0" Maximum="100" Value="0" Visibility="Collapsed" />
+                        <TextBlock x:Name="InstallStatus" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
                 <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
@@ -62,18 +103,28 @@
                         <TextBlock Text="下载源" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="24">
                             <StackPanel Spacing="8">
-                                <ComboBox x:Name="SourceBox" Header="版本列表来源" HorizontalAlignment="Stretch" SelectedIndex="0">
+                                <ComboBox x:Name="SourceBox" Header="下载源" HorizontalAlignment="Stretch" SelectedIndex="0">
                                     <ComboBoxItem Content="官方（Mojang）" />
                                     <ComboBoxItem Content="BMCLAPI（国内镜像）" />
                                 </ComboBox>
                                 <TextBlock Text="保存设置后生效；BMCLAPI 由社区提供。" TextWrapping="Wrap" Opacity="0.7" />
+                                <NumberBox x:Name="ParallelDownloadsBox" Header="同时下载的文件数" Minimum="1" Maximum="16" Value="4" SpinButtonPlacementMode="Inline" />
                             </StackPanel>
                         </Border>
                         <TextBlock Text="游戏设置" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="24">
                             <StackPanel Spacing="18">
-                                <TextBox x:Name="GameDirectoryBox" Header="游戏目录" PlaceholderText="留空时使用默认目录" />
-                                <TextBox x:Name="JavaPathBox" Header="Java 路径" PlaceholderText="留空时自动检测 Java" />
+                                <StackPanel Spacing="8">
+                                    <TextBox x:Name="GameDirectoryBox" Header="游戏文件下载位置" PlaceholderText="留空时使用默认 .minecraft 目录" />
+                                    <Button Content="浏览文件夹" Click="BrowseGameDirectory_Click" HorizontalAlignment="Left" />
+                                </StackPanel>
+                                <StackPanel Spacing="8">
+                                    <ComboBox x:Name="DetectedJavaBox" Header="发现的 Java" HorizontalAlignment="Stretch" SelectionChanged="DetectedJava_SelectionChanged" />
+                                    <Button Content="重新扫描 Java" Click="ScanJava_Click" HorizontalAlignment="Left" />
+                                    <TextBox x:Name="JavaPathBox" Header="Java 程序路径" PlaceholderText="留空时自动使用发现的 Java" />
+                                    <Button Content="手动选择 java.exe" Click="BrowseJava_Click" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="JavaStatus" TextWrapping="Wrap" Opacity="0.7" />
+                                </StackPanel>
                                 <NumberBox x:Name="MemoryBox" Header="最大内存（MB）" Minimum="512" Maximum="65536" SmallChange="512" LargeChange="1024" SpinButtonPlacementMode="Inline" Value="4096" />
                             </StackPanel>
                         </Border>
@@ -82,7 +133,7 @@
                             <ComboBox x:Name="ThemeBox" Header="主题" HorizontalAlignment="Stretch" SelectedIndex="0"><ComboBoxItem Content="跟随系统" /><ComboBoxItem Content="浅色" /><ComboBoxItem Content="深色" /></ComboBox>
                         </Border>
                         <StackPanel Orientation="Horizontal" Spacing="12"><Button Content="保存设置" Click="SaveSettings_Click" Style="{StaticResource AccentButtonStyle}" /><TextBlock x:Name="SaveStatus" VerticalAlignment="Center" TextWrapping="Wrap" /></StackPanel>
-                        <TextBlock Text="游戏目录、Java 路径和内存将在启动功能接入后生效。" TextWrapping="Wrap" Opacity="0.7" />
+                        <TextBlock Text="下载位置与并发数会用于版本安装；Java 路径和内存将在启动功能接入后生效。" TextWrapping="Wrap" Opacity="0.7" />
                     </StackPanel>
                 </ScrollViewer>
             </Grid>

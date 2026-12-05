@@ -1,4 +1,4 @@
-# XyMcLauncher
+# Minecraft Java Launcher
 
 A planned Windows launcher for Minecraft: Java Edition, built with C# and WinUI 3.
 

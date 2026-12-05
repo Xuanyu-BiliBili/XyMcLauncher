@@ -34,7 +34,10 @@ namespace XyMcLauncher
         /// </summary>
         public App()
         {
+            StartupLog.Write("App constructor");
             InitializeComponent();
+            StartupLog.Write("App XAML initialized");
+            UnhandledException += (_, e) => StartupLog.Write("Unhandled exception: " + e.Exception);
         }
 
         /// <summary>
@@ -43,8 +46,19 @@ namespace XyMcLauncher
         /// <param name="args">Details about the launch request and process.</param>
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
-            _window = new MainWindow();
-            _window.Activate();
+            StartupLog.Write("OnLaunched");
+            try
+            {
+                _window = new MainWindow();
+                StartupLog.Write("MainWindow created");
+                _window.Activate();
+                StartupLog.Write("MainWindow activated");
+            }
+            catch (Exception ex)
+            {
+                StartupLog.Write("Startup failed: " + ex);
+                throw;
+            }
         }
     }
 }
