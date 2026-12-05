@@ -79,6 +79,35 @@ try
     Check(Directory.GetFiles(root, "*.tmp", SearchOption.AllDirectories).Length == 0, "temporary files cleaned");
     using var rules = JsonDocument.Parse("{\"rules\":[{\"action\":\"allow\",\"os\":{\"name\":\"linux\"}}]}");
     Check(!MinecraftInstaller.AppliesToWindows(rules.RootElement), "non-Windows library excluded");
+    string baseDir = Path.Combine(root, "versions", "base");
+    string childDir = Path.Combine(root, "versions", "child");
+    Directory.CreateDirectory(baseDir);
+    Directory.CreateDirectory(childDir);
+    File.WriteAllText(Path.Combine(baseDir, "base.json"), "{\"id\":\"base\",\"mainClass\":\"base.Main\",\"libraries\":[{\"name\":\"base\"}],\"arguments\":{\"jvm\":[\"parent\"],\"game\":[\"baseGame\"]}}");
+    File.WriteAllText(Path.Combine(childDir, "child.json"), "{\"id\":\"child\",\"inheritsFrom\":\"base\",\"mainClass\":\"child.Main\",\"libraries\":[{\"name\":\"child\"}],\"arguments\":{\"jvm\":[\"child\"]}}");
+    var (merged, clientVersion) = VersionInheritance.Resolve(root, "child");
+    Check(clientVersion == "base" && merged["mainClass"]!.GetValue<string>() == "child.Main" &&
+        merged["libraries"]!.AsArray().Count == 2 && merged["arguments"]!["jvm"]!.AsArray().Count == 2 &&
+        merged["arguments"]!["game"]!.AsArray().Count == 1, "inherited version retains parent and child configuration");
+    File.WriteAllText(Path.Combine(baseDir, "base.json"), "{\"libraries\":[{\"name\":\"a:b:1\"},{\"name\":\"a:b:1:natives-windows\"}]}");
+    File.WriteAllText(Path.Combine(childDir, "child.json"), "{\"inheritsFrom\":\"base\",\"libraries\":[{\"name\":\"a:b:2\"}]}");
+    var (overridden, _) = VersionInheritance.Resolve(root, "child");
+    Check(overridden["libraries"]!.AsArray().Count == 2 &&
+        overridden["libraries"]![0]!["name"]!.GetValue<string>() == "a:b:2" &&
+        overridden["libraries"]![1]!["name"]!.GetValue<string>() == "a:b:1:natives-windows",
+        "child library replaces parent while preserving native classifier");
+    File.WriteAllText(Path.Combine(baseDir, "base.json"), "{\"inheritsFrom\":\"child\"}");
+    bool cycleRejected = false;
+    try { VersionInheritance.Resolve(root, "child"); } catch (InvalidDataException) { cycleRejected = true; }
+    Check(cycleRejected, "inheritance cycle rejected");
+    System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(ModrinthClient).TypeHandle);
+    Check(true, "Modrinth HTTP client initializes with a valid User-Agent");
+    Check(DownloadSourceHandler.Mirror(new Uri("https://maven.neoforged.net/releases/net/neoforged/neoforge/test.jar"))!.AbsoluteUri ==
+        "https://bmclapi2.bangbang93.com/maven/net/neoforged/neoforge/test.jar", "NeoForge mirror preserves Maven path");
+    Check(DownloadSourceHandler.Mirror(new Uri("https://resources.download.minecraft.net/ab/hash"))!.AbsolutePath == "/assets/ab/hash",
+        "asset mirror preserves object path");
+    Check(DownloadSourceHandler.Mirror(new Uri("https://api.minecraftservices.com/minecraft/profile")) == null,
+        "account requests are never mirrored");
 }
 finally
 {

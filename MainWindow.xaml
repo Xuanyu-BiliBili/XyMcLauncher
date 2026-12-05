@@ -10,6 +10,7 @@
                 <NavigationViewItem Content="设置" Icon="Setting" Tag="settings" />
                 <NavigationViewItem Content="日志" Icon="Document" Tag="logs" />
                 <NavigationViewItem Content="账户" Icon="Contact" Tag="account" />
+                <NavigationViewItem Content="模组" Icon="Library" Tag="mods" />
             </NavigationView.MenuItems>
             <Grid>
                 <Grid x:Name="HomePage">
@@ -34,6 +35,31 @@
                     </ScrollViewer>
                     <Button x:Name="LaunchButton" Content="启动游戏" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="24" Padding="28,12" Style="{StaticResource AccentButtonStyle}" Click="LaunchGame_Click" />
                 </Grid>
+                <Grid x:Name="ModsPage" Visibility="Collapsed" Padding="32,28">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Modrinth 模组" Style="{StaticResource TitleTextBlockStyle}" />
+                        <TextBlock Text="搜索公开模组；安装需要匹配的游戏版本和模组加载器。" TextWrapping="Wrap" />
+                        <TextBox x:Name="ModQuery" Header="搜索" PlaceholderText="输入模组名称，例如 Sodium" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBox x:Name="ModGameVersion" Header="Minecraft 版本" PlaceholderText="例如 1.20.1" Width="180" />
+                            <ComboBox x:Name="ModLoader" Header="加载器" SelectedIndex="0" Width="160">
+                                <ComboBoxItem Content="Fabric" /><ComboBoxItem Content="Forge" /><ComboBoxItem Content="NeoForge" /><ComboBoxItem Content="Quilt" />
+                            </ComboBox>
+                            <Button x:Name="ModSearchButton" Content="搜索" Click="SearchMods_Click" VerticalAlignment="Bottom" />
+                        </StackPanel>
+                        <TextBlock x:Name="ModStatus" Text="输入关键词后搜索" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ListView x:Name="ModResults" Grid.Row="1" Margin="0,12,0,0" IsItemClickEnabled="True" SelectionMode="None" ItemClick="ModResults_ItemClick">
+                        <ListView.ItemTemplate><DataTemplate>
+                            <StackPanel Padding="8" Spacing="4">
+                                <TextBlock Text="{Binding Title}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" MaxLines="2" Opacity="0.75" />
+                                <TextBlock Text="{Binding Author}" Opacity="0.65" />
+                            </StackPanel>
+                        </DataTemplate></ListView.ItemTemplate>
+                    </ListView>
+                </Grid>
                 <Grid x:Name="AccountPage" Visibility="Collapsed" Padding="32">
                     <StackPanel Spacing="16" MaxWidth="700" HorizontalAlignment="Stretch">
                         <TextBlock Text="微软账户" Style="{StaticResource TitleTextBlockStyle}" />
@@ -47,9 +73,10 @@
                     </StackPanel>
                 </Grid>
                 <Grid x:Name="LogsPage" Visibility="Collapsed" Padding="32">
-                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                     <TextBlock x:Name="GameStatus" Text="尚未启动游戏" TextWrapping="Wrap" Margin="0,0,0,16" />
                     <TextBox x:Name="GameLog" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                    <Button x:Name="StopGameButton" Grid.Row="2" Content="结束游戏" Click="StopGame_Click" IsEnabled="False" HorizontalAlignment="Right" Margin="0,16,0,0" />
                 </Grid>
                 <Grid x:Name="DownloadPage" Visibility="Collapsed" Padding="32,28,32,24" MaxWidth="900" HorizontalAlignment="Stretch">
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
@@ -86,16 +113,31 @@
                                 </ListView>
                 </Grid>
                 <Grid x:Name="VersionDetailPage" Visibility="Collapsed" Padding="32,28">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="20" MaxWidth="900" HorizontalAlignment="Stretch">
-                        <Button Content="返回版本列表" Click="BackToVersions_Click" />
-                        <TextBlock x:Name="VersionDetailTitle" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="16">
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <Button Content="←" Click="BackToVersions_Click" ToolTipService.ToolTip="返回版本列表" />
+                                <TextBlock Text="&#xE7FC;" FontFamily="Segoe Fluent Icons" FontSize="24" VerticalAlignment="Center" />
+                                <TextBlock x:Name="VersionDetailTitle" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
                         <TextBlock x:Name="VersionDetailInfo" TextWrapping="Wrap" />
                         <TextBlock x:Name="InstallLocation" TextWrapping="Wrap" Opacity="0.7" />
+                        <StackPanel Spacing="8">
+                            <Expander x:Name="ForgeExpander" Header="Forge" Tag="Forge" Expanding="Loader_Expanding" HorizontalAlignment="Stretch"><StackPanel Spacing="8"><TextBlock x:Name="ForgeStatus" Text="展开以加载版本" /><ListView x:Name="ForgeVersions" MaxHeight="300" IsItemClickEnabled="True" SelectionMode="Single" ItemClick="LoaderVersion_ItemClick" /></StackPanel></Expander>
+                            <Expander x:Name="NeoForgeExpander" Header="NeoForge" Tag="NeoForge" Expanding="Loader_Expanding" HorizontalAlignment="Stretch"><StackPanel Spacing="8"><TextBlock x:Name="NeoForgeStatus" Text="展开以加载版本" /><ListView x:Name="NeoForgeVersions" MaxHeight="300" IsItemClickEnabled="True" SelectionMode="Single" ItemClick="LoaderVersion_ItemClick" /></StackPanel></Expander>
+                            <Expander x:Name="FabricExpander" Header="Fabric" Tag="Fabric" Expanding="Loader_Expanding" HorizontalAlignment="Stretch"><StackPanel Spacing="8"><TextBlock x:Name="FabricStatus" Text="展开以加载版本" /><ListView x:Name="FabricVersions" MaxHeight="300" IsItemClickEnabled="True" SelectionMode="Single" ItemClick="LoaderVersion_ItemClick" /><CheckBox x:Name="InstallFabricApi" Content="同时安装 Fabric API" IsChecked="True" /></StackPanel></Expander>
+                            <Expander Header="OptiFine · 暂未接入" IsEnabled="False" HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                        <TextBlock x:Name="LoaderStatus" Text="未选择加载器，安装原版" TextWrapping="Wrap" />
+                        <Button x:Name="LoaderDownloadButton" Content="安装所选加载器" Click="LoaderDownload_Click" HorizontalAlignment="Left" IsEnabled="False" />
                         <Button x:Name="InstallButton" Content="安装此版本" Click="InstallVersion_Click" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" />
                         <Button x:Name="CancelInstallButton" Content="取消下载" Click="CancelInstall_Click" IsEnabled="False" HorizontalAlignment="Left" />
                         <ProgressBar x:Name="InstallProgressBar" Minimum="0" Maximum="100" Value="0" Visibility="Collapsed" />
                         <TextBlock x:Name="InstallStatus" TextWrapping="Wrap" />
                     </StackPanel>
+                    </ScrollViewer>
                 </Grid>
                 <ScrollViewer x:Name="SettingsPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                     <StackPanel Padding="32,28,32,40" Spacing="20" MaxWidth="900" HorizontalAlignment="Stretch">
@@ -103,11 +145,12 @@
                         <TextBlock Text="下载源" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="24">
                             <StackPanel Spacing="8">
-                                <ComboBox x:Name="SourceBox" Header="下载源" HorizontalAlignment="Stretch" SelectedIndex="0">
+                                <ComboBox x:Name="SourceBox" Header="下载源" HorizontalAlignment="Stretch" SelectedIndex="2">
                                     <ComboBoxItem Content="官方（Mojang）" />
                                     <ComboBoxItem Content="BMCLAPI（国内镜像）" />
+                                    <ComboBoxItem Content="自动选择（推荐）" />
                                 </ComboBox>
-                                <TextBlock Text="保存设置后生效；BMCLAPI 由社区提供。" TextWrapping="Wrap" Opacity="0.7" />
+                                <TextBlock Text="自动比较官方源和 BMCLAPI 的响应，失败时切换。保存设置后生效。" TextWrapping="Wrap" Opacity="0.7" />
                                 <NumberBox x:Name="ParallelDownloadsBox" Header="同时下载的文件数" Minimum="1" Maximum="16" Value="4" SpinButtonPlacementMode="Inline" />
                             </StackPanel>
                         </Border>

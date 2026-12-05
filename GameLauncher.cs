@@ -21,9 +21,9 @@ internal static class GameLauncher
             throw new InvalidOperationException("离线账户仅在 Windows 国家或地区设置为中国时可用。");
         if (!Regex.IsMatch(username, "^[A-Za-z0-9_]{1,16}$"))
             throw new InvalidOperationException("离线玩家名需为 1～16 位英文字母、数字或下划线。");
-        using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(root, "versions", id, id + ".json")));
+        var (resolved, clientVersion) = VersionInheritance.Resolve(root, id);
+        using var doc = JsonDocument.Parse(resolved.ToJsonString());
         var version = doc.RootElement;
-        if (version.TryGetProperty("inheritsFrom", out _)) throw new NotSupportedException("当前启动流程仅支持独立原版。");
         if (string.IsNullOrWhiteSpace(java)) java = await FindJavaAsync(version);
         java = ConsoleJava(java);
         var detected = await ProbeAsync(java);
@@ -36,7 +36,17 @@ internal static class GameLauncher
         foreach (var library in version.GetProperty("libraries").EnumerateArray())
         {
             if (!MinecraftInstaller.AppliesToWindows(library)) continue;
-            if (!library.TryGetProperty("downloads", out var downloads)) throw new NotSupportedException("不支持此旧版本的依赖格式。");
+            if (!library.TryGetProperty("downloads", out var downloads))
+            {
+                string[] coords = (library.GetProperty("name").GetString() ?? "").Split(':');
+                if (coords.Length != 3 || coords.Any(c => !Regex.IsMatch(c, @"\A[A-Za-z0-9_.+-]+\z")))
+                    throw new NotSupportedException("不支持此版本的依赖格式。");
+                string relative = coords[0].Replace('.', '/') + "/" + coords[1] + "/" + coords[2] + "/" + coords[1] + "-" + coords[2] + ".jar";
+                string fabricLibrary = SafePath(root, "libraries/" + relative);
+                if (!File.Exists(fabricLibrary)) throw new FileNotFoundException("缺少依赖，请重新安装：" + fabricLibrary);
+                classpath.Add(fabricLibrary);
+                continue;
+            }
             if (downloads.TryGetProperty("artifact", out var artifact))
             {
                 string path = SafePath(root, "libraries/" + artifact.GetProperty("path").GetString());
@@ -57,7 +67,7 @@ internal static class GameLauncher
                 entry.ExtractToFile(destination, true);
             }
         }
-        string jar = Path.Combine(root, "versions", id, id + ".jar");
+        string jar = Path.Combine(root, "versions", clientVersion, clientVersion + ".jar");
         if (!File.Exists(jar)) throw new FileNotFoundException("游戏客户端不存在，请重新安装。");
         ApplyInitialLanguage(root);
         classpath.Add(jar);
@@ -69,7 +79,7 @@ internal static class GameLauncher
             ["auth_player_name"] = username, ["version_name"] = id, ["game_directory"] = root,
             ["assets_root"] = Path.Combine(root, "assets"), ["assets_index_name"] = version.GetProperty("assetIndex").GetProperty("id").GetString()!,
             ["auth_uuid"] = account?.Id ?? Convert.ToHexString(uuid).ToLowerInvariant(), ["auth_access_token"] = account?.AccessToken ?? "0",
-            ["auth_session"] = account?.AccessToken ?? "0", ["user_type"] = account == null ? "legacy" : "msa", ["version_type"] = version.GetProperty("type").GetString() ?? "release",
+            ["auth_session"] = account?.AccessToken ?? "0", ["user_type"] = account == null ? "legacy" : "msa", ["version_type"] = "XyMc",
             ["user_properties"] = "{}", ["natives_directory"] = natives, ["launcher_name"] = "XyMcLauncher",
             ["launcher_version"] = "1.0", ["classpath"] = string.Join(Path.PathSeparator, classpath),
             ["library_directory"] = Path.Combine(root, "libraries"), ["classpath_separator"] = Path.PathSeparator.ToString(),
@@ -77,8 +87,11 @@ internal static class GameLauncher
         };
         string Expand(string arg) => Regex.Replace(arg, @"\$\{([^}]+)\}", m => replacements.TryGetValue(m.Groups[1].Value, out string? value)
             ? value : throw new NotSupportedException("不支持的启动参数：" + m.Value));
-        var start = new ProcessStartInfo(java) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, WorkingDirectory = root };
+        var start = new ProcessStartInfo(java) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, CreateNoWindow = true, WorkingDirectory = root };
         start.ArgumentList.Add("-Xmx" + memory + "M");
+        start.ArgumentList.Add("-Dfile.encoding=UTF-8");
+        start.ArgumentList.Add("-Dstdout.encoding=UTF-8");
+        start.ArgumentList.Add("-Dstderr.encoding=UTF-8");
         if (version.TryGetProperty("arguments", out var arguments))
         {
             foreach (string arg in Arguments(arguments.GetProperty("jvm"))) start.ArgumentList.Add(Expand(arg));

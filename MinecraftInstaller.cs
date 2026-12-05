@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics;
+using System.Buffers;
 
 namespace XyMcLauncher;
 
@@ -15,13 +16,14 @@ public sealed record InstallProgress(int Completed, int Total, string Current, l
 
 public sealed class MinecraftInstaller
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(5) };
+    private static readonly HttpClient Http = new(new DownloadSourceHandler()) { Timeout = TimeSpan.FromMinutes(5) };
     private readonly string _root;
     private readonly bool _mirror;
     private readonly int _parallelDownloads;
     private long _received;
     private readonly Stopwatch _clock = new();
     private Action? _report;
+    private long _lastReport;
 
     public MinecraftInstaller(string root, bool mirror, int parallelDownloads = 4)
     {
@@ -34,6 +36,7 @@ public sealed class MinecraftInstaller
     {
         _clock.Restart();
         _received = 0;
+        _lastReport = 0;
         progress.Report(new InstallProgress(0, 0, "读取版本配置"));
         if (version.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || version.Id is "." or ".." || version.Id.Contains('/') || version.Id.Contains('\\'))
             throw new InvalidDataException("版本名称包含非法路径字符。");
@@ -89,8 +92,15 @@ public sealed class MinecraftInstaller
         int completed = 0;
         progress.Report(new InstallProgress(completed, jobs.Count, "准备下载"));
         jobs = jobs.DistinctBy(job => job.Path, StringComparer.OrdinalIgnoreCase).ToList();
-        _report = () => progress.Report(new InstallProgress(Volatile.Read(ref completed), jobs.Count,
-            "下载与校验", Interlocked.Read(ref _received), _received / Math.Max(0.1, _clock.Elapsed.TotalSeconds)));
+        _report = () =>
+        {
+            long now = Environment.TickCount64;
+            long previous = Interlocked.Read(ref _lastReport);
+            if (now - previous < 250 || Interlocked.CompareExchange(ref _lastReport, now, previous) != previous) return;
+            long received = Interlocked.Read(ref _received);
+            progress.Report(new InstallProgress(Volatile.Read(ref completed), jobs.Count,
+                "下载与校验", received, received / Math.Max(0.1, _clock.Elapsed.TotalSeconds)));
+        };
         var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
         await Parallel.ForEachAsync(jobs, new ParallelOptions { MaxDegreeOfParallelism = _parallelDownloads, CancellationToken = cancellationToken }, async (job, token) =>
         {
@@ -171,19 +181,18 @@ public sealed class MinecraftInstaller
                 await using (var source = await response.Content.ReadAsStreamAsync(token))
                 await using (var target = File.Create(temp))
                 {
-                    byte[] buffer = new byte[65536];
-                    long lastReport = Environment.TickCount64;
-                    int read;
-                    while ((read = await source.ReadAsync(buffer, token)) != 0)
+                    byte[] buffer = ArrayPool<byte>.Shared.Rent(65536);
+                    try
                     {
-                        await target.WriteAsync(buffer.AsMemory(0, read), token);
-                        Interlocked.Add(ref _received, read);
-                        if (Environment.TickCount64 - lastReport >= 250)
+                        int read;
+                        while ((read = await source.ReadAsync(buffer.AsMemory(0, 65536), token)) != 0)
                         {
+                            await target.WriteAsync(buffer.AsMemory(0, read), token);
+                            Interlocked.Add(ref _received, read);
                             _report?.Invoke();
-                            lastReport = Environment.TickCount64;
                         }
                     }
+                    finally { ArrayPool<byte>.Shared.Return(buffer); }
                 }
                 if (!await MatchesHashAsync(temp, sha1, token))
                     throw new InvalidDataException("文件 SHA-1 校验失败：" + url);
